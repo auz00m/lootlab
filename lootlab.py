@@ -82,6 +82,87 @@ def probability_at_least_one(
     p = probability / 100
     return (1 - (1 - p) ** attempts) * 100
 
+def expected_attempts(probability: float) -> float:
+    """Calculate the expected attempts until the first success."""
+    if not math.isfinite(probability) or not 0 <= probability <= 100:
+        raise ValueError("Probability must be between 0 and 100.")
+
+    if probability == 0:
+        raise ValueError(
+            "Expected attempts are undefined for a zero-percent chance."
+        )
+
+    return 100 / probability
+
+def probability_table(
+    probability: float,
+    attempt_counts: list[int],
+) -> list[dict[str, float | int]]:
+    """Calculate the chance of at least one success at different attempt counts."""
+    if not math.isfinite(probability) or not 0 <= probability <= 100:
+        raise ValueError("Probability must be between 0 and 100.")
+
+    if not attempt_counts:
+        raise ValueError("At least one attempt count is required.")
+
+    if any(not isinstance(count, int) or count < 1 for count in attempt_counts):
+        raise ValueError("All attempt counts must be positive integers.")
+
+    return [
+        {
+            "attempts": count,
+            "probability_percent": probability_at_least_one(
+                probability,
+                count,
+            ),
+        }
+        for count in attempt_counts
+    ]
+
+
+def compare_probability(
+    probability: float,
+    attempts: int,
+    trials: int = 1000,
+    seed: int | None = None,
+) -> dict[str, float | int]:
+    """Compare theoretical and observed probability across repeated trials."""
+
+    if not isinstance(attempts, int) or attempts < 1:
+        raise ValueError("Attempts must be a positive integer.")
+
+    if not isinstance(trials, int) or trials < 1:
+        raise ValueError("Trials must be a positive integer.")
+
+    theoretical = probability_at_least_one(probability, attempts)
+
+    rng = random.Random(seed)
+    successful_trials = 0
+
+    for _ in range(trials):
+        outcomes = simulate_drops(
+            attempts,
+            probabilities={
+                "Target": probability,
+                "Other": 100 - probability,
+            },
+            seed=rng.randint(0, 2**32 - 1),
+        )
+
+        if "Target" in outcomes:
+            successful_trials += 1
+
+    observed = (successful_trials / trials) * 100
+
+    return {
+        "attempts": attempts,
+        "trials": trials,
+        "successful_trials": successful_trials,
+        "theoretical_percent": theoretical,
+        "simulated_percent": observed,
+        "difference": abs(theoretical - observed),
+    }
+
 def simulate_drops(
     count: int,
     probabilities: dict[str, float] | None = None,
@@ -136,6 +217,8 @@ def save_csv(rows: list[dict[str, float | int | str]], destination: Path) -> Non
 
 
 
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Simulate game loot drops and compare observed results with probability."
@@ -184,15 +267,49 @@ def main() -> None:
     )
 
     parser.add_argument(
+        "--trials",
+        type=int,
+        default=1000,
+        help="number of independent simulation trials (default: 1000)",
+    )
+
+    parser.add_argument(
         "--analyze-rarity",
         type=str,
         default=None,
         help="analyze a specific rarity using its configured drop chance",
     )
 
+    parser.add_argument(
+        "--expected-attempts",
+        type=str,
+        default=None,
+        help="calculate expected attempts until a specific rarity drops",
+    )
+
+    parser.add_argument(
+        "--probability-table",
+        type=str,
+        default=None,
+        help="show probability of at least one drop across different attempt counts",
+    )
+
+    parser.add_argument(
+        "--compare",
+        type=str,
+        default=None,
+        help="compare theoretical and simulated probability for a specific rarity",
+    )
+
     args = parser.parse_args()
 
-    if args.analyze_rarity is not None or args.analyze is not None:
+    if (
+        args.analyze_rarity is not None
+        or args.analyze is not None
+        or args.expected_attempts is not None
+        or args.probability_table is not None
+        or args.compare is not None
+    ):
         try:
             probabilities = (
                 load_probability_table(args.table)
@@ -200,8 +317,34 @@ def main() -> None:
                 else RARITIES
             )
 
-            if args.analyze_rarity is not None:
-                rarity_name = args.analyze_rarity
+            if args.compare is not None:
+                rarity_name = args.compare
+
+                if rarity_name not in probabilities:
+                    raise ValueError(
+                        f"Rarity '{rarity_name}' not found in the selected table."
+                    )
+
+                result = compare_probability(
+                    probabilities[rarity_name],
+                    args.attempts,
+                    args.trials,
+                    args.seed,
+                )
+
+                print("\nProbability Comparison")
+                print("----------------------------------------")
+                print(f"Rarity:                  {rarity_name}")
+                print(f"Drop chance:             {probabilities[rarity_name]:.2f}%")
+                print(f"Attempts per trial:      {result['attempts']}")
+                print(f"Total trials:            {result['trials']}")
+                print(f"Successful trials:       {result['successful_trials']}")
+                print(f"Theoretical probability: {result['theoretical_percent']:.2f}%")
+                print(f"Observed probability:    {result['simulated_percent']:.2f}%")
+                print(f"Difference:              {result['difference']:.2f} percentage points")
+
+            elif args.expected_attempts is not None:
+                rarity_name = args.expected_attempts
 
                 if rarity_name not in probabilities:
                     raise ValueError(
@@ -209,24 +352,71 @@ def main() -> None:
                     )
 
                 drop_chance = probabilities[rarity_name]
+                result = expected_attempts(drop_chance)
+
+                print("\nExpected Attempts Analysis")
+                print("-" * 35)
+                print(f"Rarity:                  {rarity_name}")
+                print(f"Drop chance:             {drop_chance:.2f}%")
+                print(f"Expected attempts:       {result:.2f}")
+
+            elif args.probability_table is not None:
+                rarity_name = args.probability_table
+
+                if rarity_name not in probabilities:
+                    raise ValueError(
+                        f"Rarity '{rarity_name}' not found in the selected table."
+                    )
+
+                drop_chance = probabilities[rarity_name]
+
+                results = probability_table(
+                    drop_chance,
+                    [1, 10, 25, 50, 100, 500],
+                )
+
+                print("\nProbability Table")
+                print("-" * 45)
+                print(f"Rarity: {rarity_name}")
+                print(f"Drop chance: {drop_chance:.2f}%")
+                print("-" * 45)
+                print(f"{'Attempts':<15}{'Probability':>20}")
+                print("-" * 45)
+
+                for row in results:
+                    print(
+                        f"{row['attempts']:<15,}"
+                        f"{row['probability_percent']:>19.2f}%"
+                    )
+
             else:
-                drop_chance = args.analyze
+                if args.analyze_rarity is not None:
+                    rarity_name = args.analyze_rarity
 
-            result = probability_at_least_one(
-                drop_chance,
-                args.attempts,
-            )
+                    if rarity_name not in probabilities:
+                        raise ValueError(
+                            f"Rarity '{rarity_name}' not found in the selected table."
+                        )
 
-            print("\nProbability Analysis")
-            print("-" * 35)
+                    drop_chance = probabilities[rarity_name]
+                else:
+                    drop_chance = args.analyze
 
-            if args.analyze_rarity is not None:
-                print(f"Rarity:                  {args.analyze_rarity}")
+                result = probability_at_least_one(
+                    drop_chance,
+                    args.attempts,
+                )
 
-            print(f"Drop chance:             {drop_chance:.2f}%")
-            print(f"Number of attempts:      {args.attempts:,}")
-            print(f"Chance of at least one:  {result:.2f}%")
-            print(f"Chance of zero drops:    {100 - result:.2f}%")
+                print("\nProbability Analysis")
+                print("-" * 35)
+
+                if args.analyze_rarity is not None:
+                    print(f"Rarity:                  {args.analyze_rarity}")
+
+                print(f"Drop chance:             {drop_chance:.2f}%")
+                print(f"Number of attempts:      {args.attempts:,}")
+                print(f"Chance of at least one:  {result:.2f}%")
+                print(f"Chance of zero drops:    {100 - result:.2f}%")
 
         except (ValueError, OSError) as error:
             parser.error(str(error))
@@ -280,8 +470,6 @@ def main() -> None:
 
     except (ValueError, OSError) as error:
         parser.error(str(error))
-
-
 
 
 if __name__ == "__main__":

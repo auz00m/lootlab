@@ -5,16 +5,20 @@ from pathlib import Path
 
 from lootlab import (
     RARITIES,
+    expected_attempts,
     load_probability_table,
     probability_at_least_one,
     save_csv,
     simulate_drops,
     summarize_drops,
+    probability_table,
+    compare_probability,
     validate_probabilities,
 )
 
 
 class LootLabTests(unittest.TestCase):
+
     def test_probabilities_total_100(self):
         validate_probabilities(RARITIES)
 
@@ -27,7 +31,10 @@ class LootLabTests(unittest.TestCase):
             validate_probabilities({"Common": 110, "Rare": -10})
 
     def test_seed_makes_simulation_repeatable(self):
-        self.assertEqual(simulate_drops(50, seed=7), simulate_drops(50, seed=7))
+        self.assertEqual(
+            simulate_drops(50, seed=7),
+            simulate_drops(50, seed=7),
+        )
 
     def test_simulation_returns_requested_number(self):
         self.assertEqual(len(simulate_drops(125, seed=1)), 125)
@@ -104,6 +111,88 @@ class LootLabTests(unittest.TestCase):
             )
             with self.assertRaises(ValueError):
                 load_probability_table(table)
+
+    def test_probability_table_calculates_multiple_attempts(self):
+        results = probability_table(1, [1, 10, 100])
+
+        self.assertAlmostEqual(results[0]["probability_percent"], 1.0)
+        self.assertAlmostEqual(results[1]["probability_percent"], 9.5617925)
+        self.assertAlmostEqual(results[2]["probability_percent"], 63.3967659)
+
+    def test_probability_table_rejects_empty_attempts(self):
+        with self.assertRaises(ValueError):
+            probability_table(1, [])
+
+    def test_probability_table_rejects_invalid_attempts(self):
+        with self.assertRaises(ValueError):
+            probability_table(1, [10, 0, 100])
+
+    def test_probability_table_rejects_invalid_probability(self):
+        with self.assertRaises(ValueError):
+            probability_table(120, [10, 100])
+
+    def test_compare_probability_returns_expected_values(self):
+        result = compare_probability(100, 10, seed=42)
+
+        self.assertEqual(result["attempts"], 10)
+        self.assertEqual(result["theoretical_percent"], 100.0)
+        self.assertEqual(result["simulated_percent"], 100.0)
+        self.assertEqual(result["difference"], 0.0)
+
+    def test_compare_probability_rejects_invalid_probability(self):
+        with self.assertRaises(ValueError):
+            compare_probability(120, 10)
+
+    def test_compare_probability_rejects_zero_attempts(self):
+        with self.assertRaises(ValueError):
+            compare_probability(1, 0)
+
+    # Repeated comparison tests
+
+    def test_compare_probability_repeated_trials(self):
+        result = compare_probability(
+            probability=1,
+            attempts=100,
+            trials=1000,
+            seed=42,
+        )
+
+        self.assertEqual(result["attempts"], 100)
+        self.assertEqual(result["trials"], 1000)
+        self.assertGreaterEqual(result["successful_trials"], 0)
+        self.assertLessEqual(result["successful_trials"], 1000)
+        self.assertGreaterEqual(result["simulated_percent"], 0)
+        self.assertLessEqual(result["simulated_percent"], 100)
+
+    def test_compare_probability_reproducible(self):
+        first = compare_probability(1, 100, 1000, 42)
+        second = compare_probability(1, 100, 1000, 42)
+
+        self.assertEqual(first, second)
+
+    def test_compare_probability_invalid_trials(self):
+        with self.assertRaises(ValueError):
+            compare_probability(1, 100, 0)
+
+    def test_compare_probability_invalid_attempts(self):
+        with self.assertRaises(ValueError):
+            compare_probability(1, 0, 1000)
+
+    # Expected attempts tests
+
+    def test_expected_attempts_for_rare_drop(self):
+        self.assertEqual(expected_attempts(1), 100)
+
+    def test_expected_attempts_for_common_drop(self):
+        self.assertAlmostEqual(expected_attempts(60), 1.6666667)
+
+    def test_rejects_zero_probability_for_expected_attempts(self):
+        with self.assertRaises(ValueError):
+            expected_attempts(0)
+
+    def test_rejects_invalid_expected_attempt_probability(self):
+        with self.assertRaises(ValueError):
+            expected_attempts(120)
 
     # Probability analysis tests
 
