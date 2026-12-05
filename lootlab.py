@@ -68,6 +68,19 @@ def load_probability_table(source: Path) -> dict[str, float]:
 
     validate_probabilities(probabilities)
     return probabilities
+def probability_at_least_one(
+    probability: float,
+    attempts: int,
+) -> float:
+    """Calculate the probability of at least one success."""
+    if not 0 <= probability <= 100:
+        raise ValueError("Probability must be between 0 and 100.")
+
+    if attempts < 1:
+        raise ValueError("Attempts must be at least 1.")
+
+    p = probability / 100
+    return (1 - (1 - p) ** attempts) * 100
 
 def simulate_drops(
     count: int,
@@ -122,16 +135,33 @@ def save_csv(rows: list[dict[str, float | int | str]], destination: Path) -> Non
 
 
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Simulate game loot drops and compare observed results with probability."
     )
-    parser.add_argument("-n", "--number", type=int, default=1000,
-                        help="number of drops to simulate (default: 1000)")
-    parser.add_argument("--seed", type=int, default=None,
-                        help="optional random seed for repeatable results")
-    parser.add_argument("--csv", type=Path, default=None,
-                        help="optional path for exporting the summary as CSV")
+
+    parser.add_argument(
+        "-n", "--number",
+        type=int,
+        default=1000,
+        help="number of drops to simulate (default: 1000)",
+    )
+
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="optional random seed for repeatable results",
+    )
+
+    parser.add_argument(
+        "--csv",
+        type=Path,
+        default=None,
+        help="optional path for exporting the summary as CSV",
+    )
+
     parser.add_argument(
         "--table",
         type=Path,
@@ -139,7 +169,69 @@ def main() -> None:
         help="optional CSV file containing custom rarity probabilities",
     )
 
+    parser.add_argument(
+        "--analyze",
+        type=float,
+        default=None,
+        help="calculate the probability of at least one drop (percentage)",
+    )
+
+    parser.add_argument(
+        "--attempts",
+        type=int,
+        default=100,
+        help="number of attempts for probability analysis (default: 100)",
+    )
+
+    parser.add_argument(
+        "--analyze-rarity",
+        type=str,
+        default=None,
+        help="analyze a specific rarity using its configured drop chance",
+    )
+
     args = parser.parse_args()
+
+    if args.analyze_rarity is not None or args.analyze is not None:
+        try:
+            probabilities = (
+                load_probability_table(args.table)
+                if args.table
+                else RARITIES
+            )
+
+            if args.analyze_rarity is not None:
+                rarity_name = args.analyze_rarity
+
+                if rarity_name not in probabilities:
+                    raise ValueError(
+                        f"Rarity '{rarity_name}' not found in the selected table."
+                    )
+
+                drop_chance = probabilities[rarity_name]
+            else:
+                drop_chance = args.analyze
+
+            result = probability_at_least_one(
+                drop_chance,
+                args.attempts,
+            )
+
+            print("\nProbability Analysis")
+            print("-" * 35)
+
+            if args.analyze_rarity is not None:
+                print(f"Rarity:                  {args.analyze_rarity}")
+
+            print(f"Drop chance:             {drop_chance:.2f}%")
+            print(f"Number of attempts:      {args.attempts:,}")
+            print(f"Chance of at least one:  {result:.2f}%")
+            print(f"Chance of zero drops:    {100 - result:.2f}%")
+
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+
+        return
 
     try:
         probabilities = (
@@ -161,7 +253,10 @@ def main() -> None:
 
         print(f"\nLootLab — {len(outcomes):,} simulated drops")
         print("-" * 76)
-        print(f"{'Rarity':<13}{'Drop chance':>14}{'Observed':>12}{'Observed %':>14}{'Expected':>13}")
+        print(
+            f"{'Rarity':<13}{'Drop chance':>14}"
+            f"{'Observed':>12}{'Observed %':>14}{'Expected':>13}"
+        )
         print("-" * 76)
 
         for row in rows:
@@ -174,7 +269,10 @@ def main() -> None:
             )
 
         print("-" * 76)
-        print("Note: observed results vary between simulations; expected counts are averages.")
+        print(
+            "Note: observed results vary between simulations; "
+            "expected counts are averages."
+        )
 
         if args.csv:
             save_csv(rows, args.csv)
@@ -182,6 +280,7 @@ def main() -> None:
 
     except (ValueError, OSError) as error:
         parser.error(str(error))
+
 
 
 

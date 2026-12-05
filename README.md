@@ -1,4 +1,3 @@
-
 # LootLab 🎲
 
 LootLab is a tiny, dependency-free Python command-line tool for simulating video-game loot drops. It compares the results of a random simulation with theoretical drop probabilities.
@@ -13,6 +12,8 @@ LootLab is a tiny, dependency-free Python command-line tool for simulating video
 - Use a random seed to reproduce a simulation.
 - Export simulation summaries to CSV.
 - Validate custom probability tables.
+- Calculate the probability of getting at least one successful drop over multiple attempts.
+- Analyze individual rarity tiers using their configured drop chances.
 - Run automated tests with Python's built-in `unittest`.
 
 ## Requirements
@@ -90,7 +91,49 @@ You can combine custom tables with CSV summary exports:
 python lootlab.py --number 10000 --seed 42 --table custom_table.csv --csv results.csv
 ```
 
-## Understanding the results
+## Probability analysis
+
+LootLab can calculate the probability of receiving at least one successful drop over a specified number of attempts.
+
+For example, calculate the chance of receiving at least one drop with a 2% probability over 100 attempts:
+
+```bash
+python lootlab.py --analyze 2 --attempts 100
+```
+
+You can also analyze a specific rarity from the default table:
+
+```bash
+python lootlab.py --analyze-rarity Legendary --attempts 100
+```
+
+Or analyze a rarity from a custom table:
+
+```bash
+python lootlab.py --analyze-rarity Master --attempts 100 --table custom_table.csv
+```
+
+The analysis reports:
+
+- **Drop chance:** The probability of receiving the selected rarity in one attempt.
+- **Number of attempts:** The number of attempts being analyzed.
+- **Chance of at least one:** The probability of receiving one or more successful drops.
+- **Chance of zero drops:** The probability of receiving no successful drops.
+
+The calculation uses:
+
+\[
+P(\text{at least one}) = 1-(1-p)^n
+\]
+
+Where:
+
+- \(p\) is the drop probability expressed as a decimal.
+- \(n\) is the number of independent attempts.
+
+The result is converted into a percentage for display.
+
+## Understanding simulation results
 
 - **Drop chance:** The configured probability of a rarity.
 - **Observed:** The number of times that rarity appeared.
@@ -100,6 +143,8 @@ python lootlab.py --number 10000 --seed 42 --table custom_table.csv --csv result
 Observed results will usually differ from expected counts because simulations involve randomness.
 
 ## Run tests
+
+Run the automated test suite:
 
 ```bash
 python -m unittest -v
@@ -124,7 +169,7 @@ lootlab/
 - [x] CSV export
 - [x] Automated tests
 - [x] Custom rarity tables
-- [ ] Probability-of-at-least-one calculations
+- [x] Probability-of-at-least-one calculations
 - [ ] Optional graphical interface
 
 ## Contributing
