@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import random
 from collections import Counter
 from pathlib import Path
@@ -16,17 +17,57 @@ RARITIES = {
     "Epic": 4.0,
     "Legendary": 1.0,
 }
-
-
 def validate_probabilities(probabilities: dict[str, float]) -> None:
     if not probabilities:
         raise ValueError("At least one rarity is required.")
+
+    if any(not math.isfinite(value) for value in probabilities.values()):
+        raise ValueError("Probabilities must be finite numbers.")
+
     if any(value < 0 for value in probabilities.values()):
         raise ValueError("Probabilities cannot be negative.")
-    total = sum(probabilities.values())
-    if abs(total - 100.0) > 1e-9:
-        raise ValueError(f"Probabilities must total 100%; current total is {total:g}%.")
 
+    total = sum(probabilities.values())
+
+    if abs(total - 100.0) > 1e-9:
+        raise ValueError(
+            f"Probabilities must total 100%; current total is {total:g}%."
+        )
+
+def load_probability_table(source: Path) -> dict[str, float]:
+    """Load rarity probabilities from a CSV file."""
+    probabilities = {}
+
+    with source.open("r", newline="", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+
+        if not reader.fieldnames or not {"rarity", "probability"}.issubset(reader.fieldnames):
+            raise ValueError(
+                "CSV must contain 'rarity' and 'probability' columns."
+            )
+
+        for line_number, row in enumerate(reader, start=2):
+            rarity = (row.get("rarity") or "").strip()
+            raw_probability = (row.get("probability") or "").strip()
+
+            if not rarity:
+                raise ValueError(f"Missing rarity name on line {line_number}.")
+
+            if rarity in probabilities:
+                raise ValueError(f"Duplicate rarity '{rarity}'.")
+
+            try:
+                probability = float(raw_probability)
+            except ValueError:
+                raise ValueError(f"Invalid probability on line {line_number}.")
+
+            if not math.isfinite(probability):
+                raise ValueError(f"Probability on line {line_number} must be finite.")
+
+            probabilities[rarity] = probability
+
+    validate_probabilities(probabilities)
+    return probabilities
 
 def simulate_drops(
     count: int,
@@ -80,6 +121,7 @@ def save_csv(rows: list[dict[str, float | int | str]], destination: Path) -> Non
         writer.writerows(rows)
 
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Simulate game loot drops and compare observed results with probability."
@@ -90,16 +132,38 @@ def main() -> None:
                         help="optional random seed for repeatable results")
     parser.add_argument("--csv", type=Path, default=None,
                         help="optional path for exporting the summary as CSV")
+    parser.add_argument(
+        "--table",
+        type=Path,
+        default=None,
+        help="optional CSV file containing custom rarity probabilities",
+    )
+
     args = parser.parse_args()
 
     try:
-        outcomes = simulate_drops(args.number, seed=args.seed)
-        rows = summarize_drops(outcomes)
+        probabilities = (
+            load_probability_table(args.table)
+            if args.table
+            else RARITIES
+        )
+
+        outcomes = simulate_drops(
+            args.number,
+            probabilities=probabilities,
+            seed=args.seed,
+        )
+
+        rows = summarize_drops(
+            outcomes,
+            probabilities=probabilities,
+        )
 
         print(f"\nLootLab — {len(outcomes):,} simulated drops")
         print("-" * 76)
         print(f"{'Rarity':<13}{'Drop chance':>14}{'Observed':>12}{'Observed %':>14}{'Expected':>13}")
         print("-" * 76)
+
         for row in rows:
             print(
                 f"{row['rarity']:<13}"
@@ -108,6 +172,7 @@ def main() -> None:
                 f"{row['observed_percent']:>13.2f}%"
                 f"{row['expected_count']:>13.1f}"
             )
+
         print("-" * 76)
         print("Note: observed results vary between simulations; expected counts are averages.")
 
@@ -117,6 +182,7 @@ def main() -> None:
 
     except (ValueError, OSError) as error:
         parser.error(str(error))
+
 
 
 if __name__ == "__main__":

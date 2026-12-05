@@ -1,17 +1,18 @@
 
 # LootLab 🎲
 
-LootLab is a tiny, dependency-free Python command-line tool for simulating video-game loot drops. It compares the results of a random simulation with the theoretical drop probabilities.
+LootLab is a tiny, dependency-free Python command-line tool for simulating video-game loot drops. It compares the results of a random simulation with theoretical drop probabilities.
 
 **This is an educational probability simulator. It does not connect to games, use real money, or predict real-world outcomes.**
 
 ## Features
 
 - Simulate any number of loot drops.
-- Five configurable rarity tiers in the starter probability table.
+- Use the five default rarity tiers or load a custom rarity table.
 - Compare observed counts and percentages with expected counts.
 - Use a random seed to reproduce a simulation.
-- Export a summary to CSV.
+- Export simulation summaries to CSV.
+- Validate custom probability tables.
 - Run automated tests with Python's built-in `unittest`.
 
 ## Requirements
@@ -20,6 +21,8 @@ LootLab is a tiny, dependency-free Python command-line tool for simulating video
 - No third-party packages
 
 ## Run
+
+Start a default simulation:
 
 ```bash
 python lootlab.py
@@ -54,7 +57,47 @@ python lootlab.py --number 5000 --seed 42 --csv results.csv
 | Legendary | 1% |
 | **Total** | **100%** |
 
-The expected count is the average count implied by the probability. A simulation's observed count will usually differ, especially when the number of drops is small.
+## Custom rarity tables
+
+LootLab supports custom probability tables through CSV files.
+
+Create a CSV file named `custom_table.csv`:
+
+```csv
+rarity,probability
+Basic,70
+Advanced,20
+Expert,8
+Master,2
+```
+
+The file must contain:
+
+- `rarity`: The name of the rarity tier.
+- `probability`: Its probability as a percentage.
+
+All probabilities must be finite, non-negative numbers and total exactly 100%.
+
+Run the simulation using your custom table:
+
+```bash
+python lootlab.py --number 10000 --seed 42 --table custom_table.csv
+```
+
+You can combine custom tables with CSV summary exports:
+
+```bash
+python lootlab.py --number 10000 --seed 42 --table custom_table.csv --csv results.csv
+```
+
+## Understanding the results
+
+- **Drop chance:** The configured probability of a rarity.
+- **Observed:** The number of times that rarity appeared.
+- **Observed %:** Its percentage of all simulated drops.
+- **Expected:** The average number of appearances implied by the configured probability.
+
+Observed results will usually differ from expected counts because simulations involve randomness.
 
 ## Run tests
 
@@ -68,6 +111,7 @@ python -m unittest -v
 lootlab/
 ├── lootlab.py
 ├── test_lootlab.py
+├── custom_table.csv
 ├── README.md
 ├── LICENSE
 └── .gitignore
@@ -79,8 +123,8 @@ lootlab/
 - [x] Observed versus expected summary
 - [x] CSV export
 - [x] Automated tests
-- [ ] Allow users to provide a custom drop table
-- [ ] Add probability-of-at-least-one calculations
+- [x] Custom rarity tables
+- [ ] Probability-of-at-least-one calculations
 - [ ] Optional graphical interface
 
 ## Contributing
