@@ -1,3 +1,4 @@
+
 # LootLab 🎲
 
 LootLab is a tiny, dependency-free Python command-line tool for simulating video-game loot drops. It compares the results of a random simulation with the theoretical drop probabilities.
